@@ -39,6 +39,7 @@
           <th data-k="part2_score">Part II /30</th>
           <th data-k="started_at">Started</th>
           <th data-k="submitted_at">Submitted</th>
+          <th data-k="duration">Time taken</th>
         </tr></thead>
         <tbody id="rows"></tbody>
       </table>
@@ -57,10 +58,18 @@
   const fmt = (t) => t ? new Date(t).toLocaleString() : "";
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+  const LIMIT_MIN = 120, GRACE_MIN = 2; // 2-hour exam; small grace for slow connections
+  function dur(r) {
+    if (r.duration == null) return "";
+    const m = Math.round(r.duration / 60000), txt = `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+    return m > LIMIT_MIN + GRACE_MIN ? `<span class="late" title="Over the 2-hour limit">${txt} · over limit</span>` : txt;
+  }
+
   async function load() {
     const { data, error } = await db.rpc("get_exam_results", { p_passcode: pass });
     if (error) { $("login-error").textContent = error.message; return false; }
-    rows = data; render(); return true;
+    rows = data.map((r) => ({ ...r, duration: r.submitted_at ? new Date(r.submitted_at) - new Date(r.started_at) : null }));
+    render(); return true;
   }
 
   function visible() {
@@ -79,7 +88,7 @@
       <td>${esc(r.student_name)}</td><td>${esc(r.grade_section)}</td>
       <td class="num">${r.score ?? "<em>in progress</em>"}</td>
       <td class="num">${r.part1_score ?? ""}</td><td class="num">${r.part2_score ?? ""}</td>
-      <td>${fmt(r.started_at)}</td><td>${fmt(r.submitted_at)}</td></tr>`).join("");
+      <td>${fmt(r.started_at)}</td><td>${fmt(r.submitted_at)}</td><td>${dur(r)}</td></tr>`).join("");
     const done = v.filter((r) => r.score != null);
     const avg = done.length ? (done.reduce((s, r) => s + r.score, 0) / done.length).toFixed(1) : "–";
     $("summary").textContent = `${v.length} started · ${done.length} submitted · average ${avg} / 60`;
@@ -97,11 +106,12 @@
   });
 
   $("csv").onclick = () => {
-    const head = ["Name", "Grade & Section", "Score", "Part I", "Part II", "Started", "Submitted",
+    const head = ["Name", "Grade & Section", "Score", "Part I", "Part II", "Started", "Submitted", "Minutes taken",
       ...Array.from({ length: 60 }, (_, i) => "Q" + (i + 1))];
     const q = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
     const lines = [head.map(q).join(",")].concat(visible().map((r) => [
       r.student_name, r.grade_section, r.score, r.part1_score, r.part2_score, fmt(r.started_at), fmt(r.submitted_at),
+      r.duration == null ? "" : Math.round(r.duration / 60000),
       ...Array.from({ length: 60 }, (_, i) => (r.answers || {})[i + 1] || "")].map(q).join(",")));
     const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" });
     const a = document.createElement("a");

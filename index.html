@@ -7,53 +7,116 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+
+<!-- Sticky bar shown during the exam: timer, progress, question map -->
+<div class="exam-bar hidden" id="exam-bar">
+  <div class="inner">
+    <div class="timer" id="timer" title="Time remaining">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg>
+      <span id="timer-text">2:00:00</span>
+    </div>
+    <div class="progress">
+      <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+      <div class="progress-text" id="progress-text">0 of 60 answered</div>
+    </div>
+    <button class="secondary" id="nav-toggle" type="button" aria-expanded="false">Items<span class="label-long"> map</span></button>
+  </div>
+  <div class="nav-panel hidden" id="nav-panel">
+    <div class="nav-legend">
+      <span><i style="background:var(--p1)"></i>Part I answered</span>
+      <span><i style="background:var(--p2)"></i>Part II answered</span>
+      <span><i style="border:1px solid var(--line);background:#fff"></i>Blank</span>
+    </div>
+    <div class="nav-grid" id="nav-grid"></div>
+  </div>
+</div>
+
 <div class="wrap">
-  <h1>60-item exam: Research and Sustainable Development Goals</h1>
-  <div class="meta">Group 645 · Part I: Research (items 1–30) · Part II: Sustainable Development and Goals (items 31–60)</div>
+  <header class="hero">
+    <div class="eyebrow">Group 645 · Written examination</div>
+    <h1>Research and Sustainable Development Goals</h1>
+    <p>Choose the letter of the best answer for each item.</p>
+    <div class="stats">
+      <div class="stat"><b>60</b><span>items</span></div>
+      <div class="stat"><b>2 hrs</b><span>time limit</span></div>
+      <div class="stat"><b>2</b><span>parts</span></div>
+    </div>
+  </header>
 
   <!-- Step 1: student enters name -->
-  <section id="start-view" class="card">
-    <h2 style="margin-top:0">Before you begin</h2>
-    <p>Enter your name and section. Your name is recorded as soon as you start.</p>
-    <form id="start-form">
-      <label for="name">Full name</label>
-      <input id="name" type="text" autocomplete="name" placeholder="e.g. Juan Dela Cruz" required minlength="2" maxlength="120">
-      <label for="section">Grade &amp; Section</label>
-      <input id="section" type="text" placeholder="e.g. Grade 12 – Rizal" required maxlength="60">
-      <button type="submit" id="start-btn">Start exam</button>
-      <div class="error" id="start-error"></div>
-    </form>
+  <section id="start-view">
+    <div class="card">
+      <h2 style="margin-top:0">Before you begin</h2>
+      <ul class="rules">
+        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/></svg><span>You have <b>2 hours</b>. The timer starts when you click <b>Start exam</b> and keeps running even if you close the page.</span></li>
+        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span>When time runs out, your answers are <b>submitted automatically</b>. Blank items are marked wrong.</span></li>
+        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 4h16v16H4zM4 10h16M10 4v16"/></svg><span><b>Part I</b> covers Research (items 1–30). <b>Part II</b> covers Sustainable Development and Goals (items 31–60).</span></li>
+        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg><span>You can change answers until you submit. You can submit only once.</span></li>
+      </ul>
+    </div>
+    <div class="card">
+      <form id="start-form">
+        <label for="name" style="margin-top:0">Full name</label>
+        <input id="name" type="text" autocomplete="name" placeholder="e.g. Juan Dela Cruz" required minlength="2" maxlength="120">
+        <label for="section">Grade &amp; Section</label>
+        <input id="section" type="text" placeholder="e.g. Grade 12 – Rizal" required maxlength="60">
+        <button type="submit" id="start-btn">Start exam</button>
+        <div class="error" id="start-error"></div>
+      </form>
+    </div>
   </section>
 
   <!-- Step 2: the exam -->
   <section id="exam-view" class="hidden">
-    <div class="card">
-      <strong id="who"></strong>
-      <p style="margin:8px 0 0">Read each question carefully and choose the letter of the best answer. You can change an answer until you submit. Your answers are saved on this device if the page reloads.</p>
+    <div class="card" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+      <div><div class="meta" style="margin:0">Taking the exam as</div><strong id="who"></strong></div>
+      <div class="meta" style="margin:0">Answers save automatically on this device.</div>
     </div>
-    <div class="progress-bar">
-      <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
-      <span id="progress-text">0 / 60 answered</span>
+    <form id="exam-form"><fieldset id="exam-fields"></fieldset></form>
+    <div class="card submit-card">
+      <p style="margin:0" id="submit-note">Check the items map for blank answers before you submit.</p>
+      <button id="submit-btn" type="button">Submit exam</button>
+      <div class="error" id="submit-error"></div>
     </div>
-    <form id="exam-form"></form>
-    <button id="submit-btn">Submit exam</button>
-    <div class="error" id="submit-error"></div>
   </section>
 
   <!-- Step 3: results -->
   <section id="result-view" class="hidden">
     <div class="card">
-      <div id="result-who" class="meta" style="margin:0"></div>
-      <div class="score-big" id="score"></div>
-      <div class="parts">
-        <div class="part">Part I · Research<br><strong id="p1"></strong></div>
-        <div class="part">Part II · SDGs<br><strong id="p2"></strong></div>
+      <div class="result-top">
+        <div class="ring">
+          <svg width="150" height="150" viewBox="0 0 150 150">
+            <circle cx="75" cy="75" r="64" fill="none" stroke="#e2e8f0" stroke-width="14"/>
+            <circle id="ring-arc" cx="75" cy="75" r="64" fill="none" stroke="var(--accent)" stroke-width="14"
+                    stroke-linecap="round" stroke-dasharray="402.1" stroke-dashoffset="402.1"
+                    style="transition: stroke-dashoffset 1s ease"/>
+          </svg>
+          <div class="center"><div><b id="score"></b><span>out of 60</span></div></div>
+        </div>
+        <div class="result-msg" style="flex:1;min-width:220px">
+          <div class="meta" id="result-who" style="margin:0 0 4px"></div>
+          <h2 id="result-title"></h2>
+          <div id="result-note" class="meta" style="margin:0"></div>
+          <div class="bar-row">
+            <div class="lbl"><span>Part I · Research</span><span id="p1"></span></div>
+            <div class="bar"><div id="p1-bar" style="width:0;background:var(--p1)"></div></div>
+          </div>
+          <div class="bar-row">
+            <div class="lbl"><span>Part II · SDGs</span><span id="p2"></span></div>
+            <div class="bar"><div id="p2-bar" style="width:0;background:var(--p2)"></div></div>
+          </div>
+        </div>
       </div>
-      <p style="margin-bottom:0">Your score has been recorded. Items marked <span style="color:var(--accent);font-weight:600">green</span> are correct; <span style="color:var(--bad);font-weight:600">red</span> are wrong or blank.</p>
+    </div>
+    <div class="card">
+      <strong>Item by item</strong>
+      <div class="meta" style="margin:2px 0 0">Green items are correct; red items are wrong or blank.</div>
       <div class="grid" id="item-grid"></div>
     </div>
   </section>
 </div>
+
+<div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
