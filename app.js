@@ -142,11 +142,37 @@
   }
 
   // ---------- Start ----------
+  let roster = null; // { BPE251: [names], ABC252: [...] } or null if unavailable
+
+  async function loadRoster() {
+    const { data, error } = await db.rpc("get_roster");
+    if (error || !data || !data.length) {
+      // Class lists not available: fall back to typed name and section
+      $("roster-fields").classList.add("hidden");
+      $("text-fields").classList.remove("hidden");
+      return;
+    }
+    roster = {};
+    data.forEach((r) => (roster[r.section] = roster[r.section] || []).push(r.student_name));
+    $("section-select").innerHTML = `<option value="">Choose your section</option>` +
+      Object.keys(roster).sort().map((s) => `<option>${escapeHtml(s)}</option>`).join("");
+  }
+
+  $("section-select").addEventListener("change", () => {
+    const s = $("section-select").value, sel = $("name-select");
+    sel.disabled = !s;
+    sel.innerHTML = s
+      ? `<option value="">Choose your name (${roster[s].length} students)</option>` +
+        roster[s].map((n) => `<option>${escapeHtml(n)}</option>`).join("")
+      : `<option value="">Choose your section first</option>`;
+  });
+
   $("start-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const name = $("name").value.trim().replace(/\s+/g, " ");
-    const section = $("section").value.trim().replace(/\s+/g, " ");
-    if (name.length < 2 || !section) { $("start-error").textContent = "Please enter your full name and section."; return; }
+    const name = (roster ? $("name-select").value : $("name").value).trim().replace(/\s+/g, " ");
+    const section = (roster ? $("section-select").value : $("section").value).trim().replace(/\s+/g, " ");
+    if (name.length < 2 || !section) { $("start-error").textContent = roster ? "Please choose your section and your name." : "Please enter your full name and section."; return; }
+    if (!confirm(`Start the exam as:\n\n${name}\n${section}\n\nThe 2-hour timer starts now.`)) return;
     $("start-btn").disabled = true;
     $("start-error").textContent = "";
     const { data, error } = await db.rpc("start_exam", { p_name: name, p_section: section });
@@ -226,5 +252,5 @@
   else if (state && state.attemptId) {
     if (!state.startedAt) { state.startedAt = Date.now(); save(); } // attempts begun before the timer existed
     renderExam();
-  } else show("start-view");
+  } else { show("start-view"); loadRoster(); }
 })();

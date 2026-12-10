@@ -57,10 +57,21 @@
     </div>
     <div class="card">
       <form id="start-form">
-        <label for="name" style="margin-top:0">Full name</label>
-        <input id="name" type="text" autocomplete="name" placeholder="e.g. Juan Dela Cruz" required minlength="2" maxlength="120">
-        <label for="section">Grade &amp; Section</label>
-        <input id="section" type="text" placeholder="e.g. Grade 12 – Rizal" required maxlength="60">
+        <!-- Class-list mode (default): pick section, then your name -->
+        <div id="roster-fields">
+          <label for="section-select" style="margin-top:0">Section</label>
+          <select id="section-select"><option value="">Loading class lists…</option></select>
+          <label for="name-select">Your name</label>
+          <select id="name-select" disabled><option value="">Choose your section first</option></select>
+          <div class="meta" style="margin:6px 0 0">Can't find your name? Tell your teacher before starting.</div>
+        </div>
+        <!-- Fallback if the class lists can't be loaded -->
+        <div id="text-fields" class="hidden">
+          <label for="name" style="margin-top:0">Full name (Surname, First name Middle name)</label>
+          <input id="name" type="text" autocomplete="name" maxlength="120">
+          <label for="section">Section</label>
+          <input id="section" type="text" maxlength="60">
+        </div>
         <button type="submit" id="start-btn">Start exam</button>
         <div class="error" id="start-error"></div>
       </form>

@@ -42,6 +42,12 @@ input[type=text], input[type=password] {
   width: 100%; padding: 11px 13px; font-size: 1rem;
   border: 1px solid #cbd5e1; border-radius: 10px; background: #fff;
 }
+select {
+  width: 100%; padding: 11px 13px; font-size: 1rem; font-family: inherit; color: var(--ink);
+  border: 1px solid #cbd5e1; border-radius: 10px; background: #fff;
+}
+select:disabled { background: #f5f7f9; color: var(--muted); }
+select:focus { outline: 2px solid var(--accent); border-color: transparent; }
 input:focus { outline: 2px solid var(--accent); border-color: transparent; }
 button {
   background: var(--accent); color: #fff; border: 0; border-radius: 10px;
