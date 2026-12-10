@@ -6,7 +6,28 @@
   <meta name="robots" content="noindex">
   <title>Exam results (teacher)</title>
   <link rel="stylesheet" href="styles.css">
-  <style>.wrap { max-width: 1100px; }</style>
+  <style>
+    .wrap { max-width: 1180px; }
+    td.actions { white-space: nowrap; }
+    td.actions button { margin: 0 4px 0 0; padding: 5px 10px; font-size: .82rem; }
+    button.danger { background: #fff; color: var(--bad); border: 1px solid var(--bad); }
+    button.danger.solid { background: var(--bad); color: #fff; }
+    .toolbar label.auto { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 500; font-size: .88rem; color: var(--muted); }
+    dialog { border: 0; border-radius: 14px; padding: 0; width: min(760px, 94vw); box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+    dialog::backdrop { background: rgba(15, 23, 42, .45); }
+    .dlg-head { padding: 18px 22px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; }
+    .dlg-head h2 { margin: 0; }
+    .dlg-body { padding: 6px 22px 18px; max-height: 70vh; overflow: auto; }
+    .dlg-foot { padding: 14px 22px; border-top: 1px solid var(--line); display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
+    .dlg-foot button { margin: 0; }
+    .two { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; }
+    .ans-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; margin-top: 6px; }
+    .ans-grid label { margin: 0; font-size: .75rem; color: var(--muted); text-align: center; font-weight: 600; }
+    .ans-grid select { padding: 5px 2px; font-size: .85rem; text-align: center; border-radius: 6px; }
+    .ans-grid select.changed { outline: 2px solid var(--warn); }
+    .xbtn { background: none; color: var(--muted); font-size: 1.5rem; padding: 0 6px; margin: 0; line-height: 1; }
+    @media (max-width: 600px) { .ans-grid { grid-template-columns: repeat(6, 1fr); } .two { grid-template-columns: 1fr; } }
+  </style>
 </head>
 <body>
 <div class="wrap">
@@ -24,23 +45,29 @@
 
   <section id="results" class="hidden">
     <div class="toolbar">
-      <select id="sec" style="max-width:180px"><option value="">All sections</option></select>
+      <select id="sec" style="max-width:170px"><option value="">All sections</option></select>
       <input id="filter" type="text" placeholder="Filter by name">
       <button class="secondary" id="refresh">Refresh</button>
+      <label class="auto"><input type="checkbox" id="auto"> Auto-refresh every 30s</label>
       <button id="csv">Download CSV</button>
-      <span class="meta" id="summary" style="margin:0"></span>
     </div>
+    <div class="toolbar" style="justify-content:space-between">
+      <span class="meta" id="summary" style="margin:0"></span>
+      <span class="meta" id="updated" style="margin:0"></span>
+    </div>
+    <div class="error" id="action-error"></div>
     <div class="table-wrap">
       <table>
         <thead><tr>
           <th data-k="student_name">Name</th>
-          <th data-k="grade_section">Grade &amp; Section</th>
+          <th data-k="grade_section">Section</th>
           <th data-k="score">Score /60</th>
           <th data-k="part1_score">Part I /30</th>
           <th data-k="part2_score">Part II /30</th>
           <th data-k="started_at">Started</th>
           <th data-k="submitted_at">Submitted</th>
           <th data-k="duration">Time taken</th>
+          <th>Actions</th>
         </tr></thead>
         <tbody id="rows"></tbody>
       </table>
@@ -53,13 +80,37 @@
   </section>
 </div>
 
+<!-- Edit dialog -->
+<dialog id="edit-dlg">
+  <form method="dialog" id="edit-form">
+    <div class="dlg-head"><h2>Edit record</h2><button class="xbtn" value="cancel" type="submit" aria-label="Close">×</button></div>
+    <div class="dlg-body">
+      <div class="two">
+        <div><label for="e-sec">Section</label><select id="e-sec"></select></div>
+        <div><label for="e-name">Name</label><select id="e-name"></select></div>
+      </div>
+      <div id="e-answers-wrap">
+        <label style="margin-top:18px">Answers <span class="meta" style="font-weight:400">· changed answers are outlined; the score is re-graded when you save</span></label>
+        <div class="ans-grid" id="e-answers"></div>
+      </div>
+      <p class="meta hidden" id="e-inprogress" style="margin-top:16px">This student hasn't submitted yet, so only the name and section can be changed.</p>
+    </div>
+    <div class="dlg-foot">
+      <span class="error" id="e-error" style="margin:0;flex:1"></span>
+      <button class="secondary" value="cancel" type="submit">Cancel</button>
+      <button id="e-save" type="button">Save changes</button>
+    </div>
+  </form>
+</dialog>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script>
 (function () {
   const db = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
   const $ = (id) => document.getElementById(id);
-  let rows = [], pass = "", sortKey = "started_at", sortDir = -1;
+  const PASS_KEY = "sdg-exam-teacher";
+  let rows = [], roster = [], pass = "", sortKey = "started_at", sortDir = -1, autoHandle = null, editing = null;
 
   const fmt = (t) => t ? new Date(t).toLocaleString() : "";
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -71,18 +122,23 @@
     return m > LIMIT_MIN + GRACE_MIN ? `<span class="late" title="Over the 2-hour limit">${txt} · over limit</span>` : txt;
   }
 
+  // ---------- Load / refresh ----------
   async function load() {
+    $("refresh").disabled = true;
     const { data, error } = await db.rpc("get_exam_results", { p_passcode: pass });
-    if (error) { $("login-error").textContent = error.message; return false; }
+    $("refresh").disabled = false;
+    if (error) { $("login-error").textContent = error.message; $("action-error").textContent = "Refresh failed: " + error.message; return false; }
+    $("action-error").textContent = "";
     rows = data.map((r) => ({ ...r, duration: r.submitted_at ? new Date(r.submitted_at) - new Date(r.started_at) : null }));
     const ro = await db.rpc("get_roster");
     roster = ro.error ? [] : ro.data;
-    const secs = [...new Set([...roster.map((r) => r.section), ...rows.map((r) => r.grade_section)])].sort();
+    const secs = sections();
     const cur = $("sec").value;
     $("sec").innerHTML = `<option value="">All sections</option>` + secs.map((s) => `<option${s === cur ? " selected" : ""}>${esc(s)}</option>`).join("");
+    $("updated").textContent = "Last updated " + new Date().toLocaleTimeString();
     render(); return true;
   }
-  let roster = [];
+  const sections = () => [...new Set([...roster.map((r) => r.section), ...rows.map((r) => r.grade_section)])].sort();
 
   function renderMissing() {
     if (!roster.length) return;
@@ -110,27 +166,111 @@
       <td>${esc(r.student_name)}</td><td>${esc(r.grade_section)}</td>
       <td class="num">${r.score ?? "<em>in progress</em>"}</td>
       <td class="num">${r.part1_score ?? ""}</td><td class="num">${r.part2_score ?? ""}</td>
-      <td>${fmt(r.started_at)}</td><td>${fmt(r.submitted_at)}</td><td>${dur(r)}</td></tr>`).join("");
+      <td>${fmt(r.started_at)}</td><td>${fmt(r.submitted_at)}</td><td>${dur(r)}</td>
+      <td class="actions"><button class="secondary" data-edit="${r.id}">Edit</button><button class="danger" data-del="${r.id}">Delete</button></td></tr>`).join("")
+      || `<tr><td colspan="9" class="meta" style="text-align:center;padding:24px">No records yet.</td></tr>`;
     const done = v.filter((r) => r.score != null);
     const avg = done.length ? (done.reduce((s, r) => s + r.score, 0) / done.length).toFixed(1) : "–";
     $("summary").textContent = `${v.length} started · ${done.length} submitted · average ${avg} / 60`;
     renderMissing();
   }
 
-  $("login-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    pass = $("pass").value;
-    if (await load()) { $("login").classList.add("hidden"); $("results").classList.remove("hidden"); }
-  });
+  // ---------- Delete ----------
+  async function del(id) {
+    const r = rows.find((x) => x.id === id);
+    if (!r) return;
+    const what = r.submitted_at ? `submitted exam (score ${r.score}/60)` : "in-progress attempt";
+    if (!confirm(`Delete this ${what}?\n\n${r.student_name}\n${r.grade_section}\n\nThe student will be able to take the exam again. This cannot be undone.`)) return;
+    const { error } = await db.rpc("delete_exam_attempt", { p_passcode: pass, p_id: id });
+    if (error) { $("action-error").textContent = "Delete failed: " + error.message; return; }
+    await load();
+  }
+
+  // ---------- Edit ----------
+  function fillNames(section, current) {
+    const names = roster.filter((r) => r.section === section).map((r) => r.student_name);
+    if (current && !names.includes(current)) names.unshift(current);
+    $("e-name").innerHTML = names.map((n) => `<option${n === current ? " selected" : ""}>${esc(n)}</option>`).join("");
+  }
+
+  function openEdit(id) {
+    editing = rows.find((x) => x.id === id);
+    if (!editing) return;
+    $("e-error").textContent = "";
+    const secs = sections();
+    $("e-sec").innerHTML = secs.map((s) => `<option${s === editing.grade_section ? " selected" : ""}>${esc(s)}</option>`).join("");
+    fillNames(editing.grade_section, editing.student_name);
+
+    const submitted = !!editing.submitted_at;
+    $("e-answers-wrap").classList.toggle("hidden", !submitted);
+    $("e-inprogress").classList.toggle("hidden", submitted);
+    if (submitted) {
+      const a = editing.answers || {};
+      let h = "";
+      for (let i = 1; i <= 60; i++) {
+        const v = a[i] || "";
+        h += `<div><label for="a${i}">${i}</label><select id="a${i}" data-orig="${v}">` +
+          ["", "A", "B", "C", "D"].map((o) => `<option value="${o}"${o === v ? " selected" : ""}>${o || "–"}</option>`).join("") +
+          `</select></div>`;
+      }
+      $("e-answers").innerHTML = h;
+    }
+    $("edit-dlg").showModal();
+  }
+
+  $("e-sec").onchange = () => fillNames($("e-sec").value, null);
+  $("e-answers").onchange = (e) => e.target.classList.toggle("changed", e.target.value !== e.target.dataset.orig);
+
+  $("e-save").onclick = async () => {
+    const name = $("e-name").value, section = $("e-sec").value;
+    if (!name || !section) { $("e-error").textContent = "Choose a section and a name."; return; }
+    let answers = null;
+    if (editing.submitted_at) {
+      const changed = [...$("e-answers").querySelectorAll("select")].some((s) => s.value !== s.dataset.orig);
+      if (changed) {
+        answers = {};
+        for (let i = 1; i <= 60; i++) { const v = $("a" + i).value; if (v) answers[i] = v; }
+      }
+    }
+    if (name === editing.student_name && section === editing.grade_section && !answers) { $("edit-dlg").close(); return; }
+    $("e-save").disabled = true;
+    const { error } = await db.rpc("update_exam_attempt", {
+      p_passcode: pass, p_id: editing.id, p_name: name, p_section: section, p_answers: answers });
+    $("e-save").disabled = false;
+    if (error) { $("e-error").textContent = "Save failed: " + error.message; return; }
+    $("edit-dlg").close();
+    await load();
+  };
+
+  // ---------- Wiring ----------
+  $("rows").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.edit) openEdit(b.dataset.edit);
+    if (b.dataset.del) del(b.dataset.del);
+  };
+
+  async function login(p) {
+    pass = p;
+    if (await load()) {
+      sessionStorage.setItem(PASS_KEY, p);
+      $("login").classList.add("hidden"); $("results").classList.remove("hidden");
+    } else sessionStorage.removeItem(PASS_KEY);
+  }
+  $("login-form").addEventListener("submit", (e) => { e.preventDefault(); login($("pass").value); });
   $("refresh").onclick = load;
+  $("auto").onchange = () => {
+    clearInterval(autoHandle);
+    if ($("auto").checked) autoHandle = setInterval(() => { if (!$("edit-dlg").open) load(); }, 30000);
+  };
   $("filter").oninput = render;
   $("sec").onchange = render;
-  document.querySelectorAll("th").forEach((th) => th.onclick = () => {
+  document.querySelectorAll("th[data-k]").forEach((th) => th.onclick = () => {
     const k = th.dataset.k; sortDir = sortKey === k ? -sortDir : 1; sortKey = k; render();
   });
 
   $("csv").onclick = () => {
-    const head = ["Name", "Grade & Section", "Score", "Part I", "Part II", "Started", "Submitted", "Minutes taken",
+    const head = ["Name", "Section", "Score", "Part I", "Part II", "Started", "Submitted", "Minutes taken",
       ...Array.from({ length: 60 }, (_, i) => "Q" + (i + 1))];
     const q = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
     const lines = [head.map(q).join(",")].concat(visible().map((r) => [
@@ -141,6 +281,10 @@
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = "exam-results.csv"; a.click();
   };
+
+  // Stay logged in for this tab after a page reload
+  const saved = sessionStorage.getItem(PASS_KEY);
+  if (saved) login(saved);
 })();
 </script>
 </body>

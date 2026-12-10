@@ -2,3 +2,4 @@
 supabase-setup.sql
 # Holds student names; never publish
 supabase-002-roster.sql
+supabase-*.sql
