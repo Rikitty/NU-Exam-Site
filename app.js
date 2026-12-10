@@ -12,9 +12,20 @@
     $("exam-bar").classList.toggle("hidden", id !== "exam-view");
   };
 
+  // Each browser tab holds its own exam (sessionStorage is per tab), so several
+  // students can take the exam in separate tabs of the same browser/computer.
+  // A reload keeps the tab's exam; a brand-new tab starts fresh.
+  const tabStore = window.sessionStorage;
+  localStorage.removeItem(STORE); // clear data from the earlier shared-storage version
+
   // state = { attemptId, name, section, startedAt, answers: {"1":"B",...}, warned: [] }
-  let state = JSON.parse(localStorage.getItem(STORE) || "null");
-  const save = () => localStorage.setItem(STORE, JSON.stringify(state));
+  let state = JSON.parse(tabStore.getItem(STORE) || "null");
+  const save = () => tabStore.setItem(STORE, JSON.stringify(state));
+
+  // Warn before the tab is closed while an exam is in progress (closing the tab loses it).
+  window.addEventListener("beforeunload", (e) => {
+    if (state && state.attemptId && !state.done && !submitting) { e.preventDefault(); e.returnValue = ""; }
+  });
   let tickHandle = null, submitting = false;
 
   const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -181,7 +192,8 @@
     }
     clearInterval(tickHandle);
     const result = { ...data, name: state.name, section: state.section, auto };
-    localStorage.setItem(STORE, JSON.stringify({ done: result }));
+    state = { done: result };
+    save();
     renderResult(result);
   }
 
