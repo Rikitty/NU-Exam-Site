@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>60-item exam: Research and Sustainable Development Goals</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+  <h1>60-item exam: Research and Sustainable Development Goals</h1>
+  <div class="meta">Group 645 · Part I: Research (items 1–30) · Part II: Sustainable Development and Goals (items 31–60)</div>
+
+  <!-- Step 1: student enters name -->
+  <section id="start-view" class="card">
+    <h2 style="margin-top:0">Before you begin</h2>
+    <p>Enter your name and section. Your name is recorded as soon as you start.</p>
+    <form id="start-form">
+      <label for="name">Full name</label>
+      <input id="name" type="text" autocomplete="name" placeholder="e.g. Juan Dela Cruz" required minlength="2" maxlength="120">
+      <label for="section">Grade &amp; Section</label>
+      <input id="section" type="text" placeholder="e.g. Grade 12 – Rizal" required maxlength="60">
+      <button type="submit" id="start-btn">Start exam</button>
+      <div class="error" id="start-error"></div>
+    </form>
+  </section>
+
+  <!-- Step 2: the exam -->
+  <section id="exam-view" class="hidden">
+    <div class="card">
+      <strong id="who"></strong>
+      <p style="margin:8px 0 0">Read each question carefully and choose the letter of the best answer. You can change an answer until you submit. Your answers are saved on this device if the page reloads.</p>
+    </div>
+    <div class="progress-bar">
+      <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+      <span id="progress-text">0 / 60 answered</span>
+    </div>
+    <form id="exam-form"></form>
+    <button id="submit-btn">Submit exam</button>
+    <div class="error" id="submit-error"></div>
+  </section>
+
+  <!-- Step 3: results -->
+  <section id="result-view" class="hidden">
+    <div class="card">
+      <div id="result-who" class="meta" style="margin:0"></div>
+      <div class="score-big" id="score"></div>
+      <div class="parts">
+        <div class="part">Part I · Research<br><strong id="p1"></strong></div>
+        <div class="part">Part II · SDGs<br><strong id="p2"></strong></div>
+      </div>
+      <p style="margin-bottom:0">Your score has been recorded. Items marked <span style="color:var(--accent);font-weight:600">green</span> are correct; <span style="color:var(--bad);font-weight:600">red</span> are wrong or blank.</p>
+      <div class="grid" id="item-grid"></div>
+    </div>
+  </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="questions.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Exam results (teacher)</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>.wrap { max-width: 1100px; }</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Exam results</h1>
+  <div class="meta">60-item exam: Research and Sustainable Development Goals · teacher view</div>
+
+  <section id="login" class="card" style="max-width:420px">
+    <form id="login-form">
+      <label for="pass">Teacher passcode</label>
+      <input id="pass" type="password" required>
+      <button type="submit">View results</button>
+      <div class="error" id="login-error"></div>
+    </form>
+  </section>
+
+  <section id="results" class="hidden">
+    <div class="toolbar">
+      <input id="filter" type="text" placeholder="Filter by name or section">
+      <button class="secondary" id="refresh">Refresh</button>
+      <button id="csv">Download CSV</button>
+      <span class="meta" id="summary" style="margin:0"></span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th data-k="student_name">Name</th>
+          <th data-k="grade_section">Grade &amp; Section</th>
+          <th data-k="score">Score /60</th>
+          <th data-k="part1_score">Part I /30</th>
+          <th data-k="part2_score">Part II /30</th>
+          <th data-k="started_at">Started</th>
+          <th data-k="submitted_at">Submitted</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+(function () {
+  const db = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
+  const $ = (id) => document.getElementById(id);
+  let rows = [], pass = "", sortKey = "started_at", sortDir = -1;
+
+  const fmt = (t) => t ? new Date(t).toLocaleString() : "";
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  async function load() {
+    const { data, error } = await db.rpc("get_exam_results", { p_passcode: pass });
+    if (error) { $("login-error").textContent = error.message; return false; }
+    rows = data; render(); return true;
+  }
+
+  function visible() {
+    const f = $("filter").value.toLowerCase();
+    return rows
+      .filter((r) => !f || (r.student_name + " " + r.grade_section).toLowerCase().includes(f))
+      .sort((a, b) => {
+        const x = a[sortKey] ?? "", y = b[sortKey] ?? "";
+        return (x > y ? 1 : x < y ? -1 : 0) * sortDir;
+      });
+  }
+
+  function render() {
+    const v = visible();
+    $("rows").innerHTML = v.map((r) => `<tr>
+      <td>${esc(r.student_name)}</td><td>${esc(r.grade_section)}</td>
+      <td class="num">${r.score ?? "<em>in progress</em>"}</td>
+      <td class="num">${r.part1_score ?? ""}</td><td class="num">${r.part2_score ?? ""}</td>
+      <td>${fmt(r.started_at)}</td><td>${fmt(r.submitted_at)}</td></tr>`).join("");
+    const done = v.filter((r) => r.score != null);
+    const avg = done.length ? (done.reduce((s, r) => s + r.score, 0) / done.length).toFixed(1) : "–";
+    $("summary").textContent = `${v.length} started · ${done.length} submitted · average ${avg} / 60`;
+  }
+
+  $("login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    pass = $("pass").value;
+    if (await load()) { $("login").classList.add("hidden"); $("results").classList.remove("hidden"); }
+  });
+  $("refresh").onclick = load;
+  $("filter").oninput = render;
+  document.querySelectorAll("th").forEach((th) => th.onclick = () => {
+    const k = th.dataset.k; sortDir = sortKey === k ? -sortDir : 1; sortKey = k; render();
+  });
+
+  $("csv").onclick = () => {
+    const head = ["Name", "Grade & Section", "Score", "Part I", "Part II", "Started", "Submitted",
+      ...Array.from({ length: 60 }, (_, i) => "Q" + (i + 1))];
+    const q = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
+    const lines = [head.map(q).join(",")].concat(visible().map((r) => [
+      r.student_name, r.grade_section, r.score, r.part1_score, r.part2_score, fmt(r.started_at), fmt(r.submitted_at),
+      ...Array.from({ length: 60 }, (_, i) => (r.answers || {})[i + 1] || "")].map(q).join(",")));
+    const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "exam-results.csv"; a.click();
+  };
+})();
+</script>
+</body>
+</html>
